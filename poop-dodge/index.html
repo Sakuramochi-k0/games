@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>うんちをさけろ！</title>
+<meta name="claude:search" content="うんちが降ってくるのをレーン移動で避ける縦スクロールのタップ操作ゲーム。子供向け3レーンと大人向け4レーンの2モード。コインでボーナス、大人向けはリズムに合わせて避ける。ランゲームやポイ避けゲーム風。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff8e7;--ink:#4a3320;--card:#ffffff;--acc:#e8873a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a2018;--ink:#fbeedd;--card:#3b2e22;--acc:#f0a050}}
+:root[data-theme="dark"]{--bg:#2a2018;--ink:#fbeedd;--card:#3b2e22;--acc:#f0a050}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:color-mix(in srgb,var(--bg) 88%,transparent);text-align:center;padding:20px}
+#ov h1{font-size:34px;margin:0}
+#ov p{margin:0;opacity:.8}
+button{font:inherit;font-size:20px;font-weight:700;border:0;border-radius:18px;padding:16px 28px;background:var(--acc);color:#fff;min-width:240px}
+button.k{background:#4cae6a}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ov">
+  <h1 id="ttl">💩 うんちをさけろ！</h1>
+  <p id="msg">タップした「れーん」にとんでよけよう</p>
+  <button class="k" id="bk">👶 こどもモード（3れーん）</button>
+  <button id="ba">🔥 おとなモード（4レーン）</button>
+  <label style="font-size:14px;opacity:.8">🛠 おとなスタートレベル（テスト用）<select id="sl"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option value="10">10 鬼</option><option value="11">11 神</option><option value="12">12 無</option></select><br>1より上はハイスコアに記録されません</label>
+  <p id="best"></p>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),ov=document.getElementById('ov');
+let W,H,dpr;
+function rs(){dpr=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',rs);rs();
+let AC;function beep(f,d,v){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=v||.08;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function getBest(k){try{return +localStorage.getItem(k)||0}catch(e){return 0}}
+function setBest(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+let G=null,raf;
+const CFG={kid:{n:3,bpm:60,base:.38,grow:.004,max:.55,dur:45},adult:{n:4,bpm:104,base:.55,grow:.012,max:1.15,dur:0}};
+function start(mode){
+  const c=CFG[mode];
+  const sl=mode==='adult'?(+document.getElementById('sl').value||1):1;
+  G={mode,c,n:c.n,sl,hits:0,t:tOf(sl),score:0,coins:0,objs:[],lane:Math.floor(c.n/2),px:0,stepT:0,step:0,pat:[],dizzy:0,over:false,msgs:[],last:performance.now()};
+  G.px=lx(G.lane);ov.classList.add('hide');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+const lx=l=>(l+.5)*W/G.n;
+// おとな難易度: Lv1-9は10秒ごと/Lv9→12は60秒ごと(約+10%速度)/Lv12以降は20秒ごと
+function tOf(L){return L<=9?(L-1)*10:L<=12?80+(L-9)*60:260+(L-12)*20}
+function diff(){const t=G.t;return t<80?1+t/10:t<260?9+(t-80)/60:12+(t-260)/20}
+function lvLabel(){const n=Math.floor(diff());return n>=12?'Lv12 無':n===11?'Lv11 神':n===10?'Lv10 鬼':'Lv'+n}
+function level(){return G.mode==='kid'?Math.min(G.t/10,8):diff()-1}
+function speed(){if(G.mode==='kid')return Math.min(G.c.base+G.c.grow*G.t,G.c.max)*H;const D=diff();return (D<=9?.55+(D-1)*.075:1.15*Math.pow(1.1,D-9))*H}
+function newPattern(){
+  const lv=level();let p;
+  if(G.mode==='kid'){p=[0,4];if(lv>2)p=[0,2,4,6]}
+  else{
+    const T=[[0,2,4,6],[0,4],[0,2,4],[0,1,2,4,5,6]];
+    p=lv<1.5?T[Math.floor(Math.random()*2)]:lv<3.5?T[Math.floor(Math.random()*3)]:T[Math.floor(Math.random()*4)];
+    if(lv>=5&&Math.random()<.4)p=[0,1,2,3,4,6];
+    if(lv>=8)p=[0,1,2,4,5,6];
+    if(lv>=9&&Math.random()<.5)p=[0,1,2,3,4,5,6];
+  }
+  G.pat=p.slice();
+}
+function spawnRow(){
+  const n=G.n,lv=level();let cnt=1;
+  if(G.mode==='adult'){if(lv>2&&Math.random()<.5)cnt=2;if(lv>6&&Math.random()<.25+(lv>=9?.2:0))cnt=3}
+  else if(lv>2&&Math.random()<.3)cnt=2;
+  cnt=Math.min(cnt,n-1);
+  const ls=[...Array(n).keys()].sort(()=>Math.random()-.5).slice(0,cnt);
+  ls.forEach(l=>G.objs.push({l,y:-60,t:'p'}));
+  if(Math.random()<(G.mode==='kid'?.22:.12)){
+    const f=[...Array(n).keys()].filter(l=>!ls.includes(l));
+    G.objs.push({l:f[Math.floor(Math.random()*f.length)],y:-60-H*.12,t:'c'});
+  }
+  if(G.mode==='adult')beep(660,.05,.03);
+}
+function stepOnce(){
+  if(G.step%8===0)newPattern();
+  const s=G.step%8;
+  if(G.pat.includes(s))spawnRow();
+  G.step++;
+}
+function loop(now){
+  if(!G)return;
+  const dt=Math.min((now-G.last)/1000,.05);G.last=now;
+  if(!G.over){
+    G.t+=dt;G.stepT+=dt;
+    const sd=60/G.c.bpm/2;
+    while(G.stepT>=sd){G.stepT-=sd;stepOnce()}
+    const sp=speed();G.score+=dt*sp/H*10;
+    G.px+=(lx(G.lane)-G.px)*Math.min(1,dt*18);
+    if(G.dizzy>0)G.dizzy-=dt;
+    const py=H*.82,sz=Math.min(W/G.n*.7,H*.1);
+    for(const o of G.objs){
+      o.y+=sp*dt;
+      if(o.hit)continue;
+      if(Math.abs(o.y-py)<sz*.7&&Math.abs(lx(o.l)-G.px)<sz*.75){
+        o.hit=true;
+        if(o.t==='c'){G.coins++;G.score+=50;beep(1200,.12,.1);G.msgs.push({t:'+50',x:G.px,y:py-sz,a:1})}
+        else if(G.mode==='adult'){beep(120,.4,.15);endGame();}
+        else{G.hits++;if(G.dizzy<=0){G.dizzy=1;beep(200,.25,.1);G.msgs.push({t:'あいたっ！',x:G.px,y:py-sz,a:1})}}
+      }
+    }
+    G.objs=G.objs.filter(o=>o.y<H+80&&!o.hit);
+    if(G.mode==='kid'&&G.t>=G.c.dur){endGame()}
+  }
+  draw();
+  if(!(G.over&&G.overDone))raf=requestAnimationFrame(loop);
+}
+function endGame(){
+  G.over=true;
+  const k='pd_'+G.mode,sc=Math.floor(G.score),b=getBest(k);
+  const test=G.mode==='adult'&&G.sl>1,nb=!test&&sc>b;
+  if(nb)setBest(k,sc);
+  const extra=G.mode==='kid'?`　💩に${G.hits}かい あたったよ`:(test?`　（スタートLv${G.sl}・記録なし）`:'');
+  setTimeout(()=>{G.overDone=true;showMenu(G.mode==='kid'?'🎉 すごーい！':'💥 ゲームオーバー',`スコア ${sc}　コイン ${G.coins}枚`+extra+(nb?'　★ハイスコア！':''))},G.mode==='kid'?300:700);
+}
+function showMenu(t,m){
+  document.getElementById('ttl').textContent=t;document.getElementById('msg').textContent=m;
+  document.getElementById('best').textContent=`ハイスコア  こども ${getBest('pd_kid')} / おとな ${getBest('pd_adult')}`;
+  ov.classList.remove('hide');
+}
+function draw(){
+  const cs=getComputedStyle(document.documentElement);
+  const dark=matchMedia('(prefers-color-scheme:dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle=dark?'#34281d':'#ffeec2';ctx.fillRect(0,0,W,H);
+  const n=G.n,lw=W/n,off=(G.t*speed()*.5)%60;
+  for(let i=0;i<n;i++){ctx.fillStyle=(i%2)?(dark?'#3a2d21':'#ffe4a8'):(dark?'#30251a':'#fff0c9');ctx.fillRect(i*lw,0,lw,H)}
+  ctx.strokeStyle=dark?'#5a4632':'#e6c880';ctx.lineWidth=3;ctx.setLineDash([22,18]);ctx.lineDashOffset=-off;
+  for(let i=1;i<n;i++){ctx.beginPath();ctx.moveTo(i*lw,0);ctx.lineTo(i*lw,H);ctx.stroke()}
+  ctx.setLineDash([]);
+  const sz=Math.min(lw*.7,H*.1);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const o of G.objs){ctx.font=(o.t==='p'?sz*1.1:sz*.9)+'px serif';ctx.fillText(o.t==='p'?'💩':'🪙',lx(o.l),o.y)}
+  ctx.font=sz+'px serif';
+  const py=H*.82;
+  ctx.save();ctx.translate(G.px,py);
+  if(G.dizzy>0){ctx.rotate(Math.sin(G.t*40)*.3);ctx.globalAlpha=.6+.4*Math.sin(G.t*40)}
+  ctx.fillText(G.over&&G.mode==='adult'?'😵':(G.dizzy>0?'😵‍💫':'🐶'),0,0);ctx.restore();
+  ctx.globalAlpha=1;ctx.fillStyle=dark?'#fbeedd':'#4a3320';ctx.font='700 22px system-ui,sans-serif';ctx.textAlign='left';
+  ctx.fillText('⭐ '+Math.floor(G.score),16,28);
+  ctx.textAlign='right';ctx.fillText('🪙 '+G.coins,W-16,28);
+  if(G.mode==='adult'){ctx.textAlign='left';ctx.fillText(lvLabel(),16,58)}
+  if(G.mode==='kid'){ctx.textAlign='center';ctx.fillStyle=dark?'#6b5a46':'#e6c880';ctx.fillRect(W*.3,48,W*.4,8);ctx.fillStyle='#4cae6a';ctx.fillRect(W*.3,48,W*.4*Math.min(G.t/G.c.dur,1),8);ctx.fillStyle=dark?'#fbeedd':'#4a3320';ctx.textAlign='left';ctx.font='700 22px system-ui,sans-serif';ctx.fillText('💩 '+G.hits,16,62)}
+  ctx.textAlign='center';
+  for(const m of G.msgs){m.y-=1;m.a-=.02;if(m.a>0){ctx.globalAlpha=m.a;ctx.font='700 24px system-ui,sans-serif';ctx.fillStyle='#e8873a';ctx.fillText(m.t,m.x,m.y)}}
+  ctx.globalAlpha=1;G.msgs=G.msgs.filter(m=>m.a>0);
+}
+function tap(x){if(!G||G.over||!ov.classList.contains('hide'))return;G.lane=Math.max(0,Math.min(G.n-1,Math.floor(x/W*G.n)))}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();tap(e.clientX)});
+addEventListener('keydown',e=>{if(!G||G.over)return;if(e.key==='ArrowLeft')G.lane=Math.max(0,G.lane-1);if(e.key==='ArrowRight')G.lane=Math.min(G.n-1,G.lane+1);const d=+e.key;if(d>=1&&d<=G.n)G.lane=d-1});
+document.getElementById('bk').onclick=()=>start('kid');
+document.getElementById('ba').onclick=()=>start('adult');
+document.getElementById('best').textContent=`ハイスコア  こども ${getBest('pd_kid')} / おとな ${getBest('pd_adult')}`;
+</script>
+</body>
+</html>
