@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>じはんきで おかいもの</title>
+<meta name="claude:search" content="4歳児向けの知育ゲーム。自動販売機に表示されたジュースの値段ぴったりになるようにコインをタップして入れ、足し算をおぼえます。多く入れるとおつりが出ます。やさしい丸いデザインで、ひらがなと音声読み上げに対応。">
+<style>
+:root{--bg:#fff4d6;--ink:#3a2a1a;--card:#ffffff;--soft:#ffe3a3;--accent:#ff6b4a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2b2438;--ink:#fff3e0;--card:#3b3350;--soft:#4b4066}}
+:root[data-theme="dark"]{--bg:#2b2438;--ink:#fff3e0;--card:#3b3350;--soft:#4b4066}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Maru Gothic ProN","Yu Gothic","Meiryo",system-ui,sans-serif}
+.app{max-width:460px;margin:0 auto;padding:10px 14px 18px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px;margin:0}
+.top{display:flex;gap:8px;align-items:center}
+.stars{background:var(--card);border-radius:20px;padding:4px 12px;font-weight:bold;font-size:18px}
+.sound{border:0;background:var(--card);border-radius:50%;width:36px;height:36px;font-size:18px}
+.machine{background:#e8483a;border-radius:24px;padding:14px;box-shadow:0 6px 0 #b6322a}
+.window{background:#fdf6e3;border-radius:16px;padding:10px;text-align:center;border:5px solid #fff;color:#3a2a1a;position:relative;overflow:hidden;height:210px}
+.can{font-size:96px;line-height:1.1;transition:transform .6s ease-in,opacity .6s}
+.can.gone{transform:translateY(120px);opacity:0}
+.name{font-size:20px;font-weight:bold}
+.price{position:absolute;right:10px;top:10px;background:#222;color:#ffdc4a;font-size:30px;font-weight:bold;padding:4px 12px;border-radius:10px;font-family:"Courier New",monospace}
+.price small{font-size:16px}
+.panel{background:#2d2d3a;color:#7dffb0;border-radius:14px;margin-top:10px;padding:10px;text-align:center;min-height:128px}
+.lcd{font-size:26px;font-weight:bold}
+.lcd b{font-size:36px}
+.need{font-size:22px;margin-top:2px;color:#ffdc4a;font-weight:bold;min-height:30px}
+.pile{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:6px;min-height:22px}
+.chip{width:22px;height:22px;border-radius:50%;font-size:10px;display:flex;align-items:center;justify-content:center;color:#3a2a1a;font-weight:bold;animation:pop .25s}
+.tray{background:#2a1512;border-radius:12px;margin-top:10px;height:78px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:4px}
+.tray .item{font-size:50px;animation:drop .6s cubic-bezier(.3,1.6,.5,1)}
+.c10{background:radial-gradient(circle at 35% 30%,#e9a46a,#b8682f)}
+.c50{background:radial-gradient(circle at 35% 30%,#f4f4f4,#aeb4bb)}
+.c100{background:radial-gradient(circle at 35% 30%,#fafafa,#b9bec5)}
+.coins{display:flex;justify-content:space-around;gap:8px}
+.coin{width:27vw;max-width:112px;aspect-ratio:1;border-radius:50%;border:0;font-size:30px;font-weight:bold;color:#3a2a1a;box-shadow:0 5px 0 rgba(0,0,0,.3),inset 0 0 0 5px rgba(255,255,255,.35);position:relative;font-family:inherit}
+.coin small{font-size:15px;display:block;margin-top:-4px}
+.coin.c50::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;border-radius:50%;background:var(--bg);box-shadow:inset 0 2px 3px rgba(0,0,0,.4)}
+.coin.c50 span{display:none}
+.coin.c50 small{position:absolute;left:0;right:0;bottom:10px}
+.coin.c50 i{position:absolute;left:0;right:0;top:12px;font-style:normal;font-size:24px}
+.coin:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.row{display:flex;gap:10px;justify-content:center}
+.btn{border:0;border-radius:18px;padding:12px 22px;font-size:20px;font-weight:bold;font-family:inherit;background:var(--card);color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.2)}
+.btn.go{background:var(--accent);color:#fff;font-size:24px;padding:12px 34px;animation:pulse 1s infinite}
+.btn[hidden]{display:none}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes drop{from{transform:translateY(-160px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.tray .chg{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:15px;color:#3a2a1a;animation:drop .5s cubic-bezier(.3,1.6,.5,1) backwards}
+.menu{display:flex;flex-direction:column;gap:16px;margin-top:24px}.menu h2{text-align:center;margin:0;font-size:24px}.btn.big{font-size:24px;padding:22px;line-height:1.5}.btn.big small{display:block;font-size:15px;font-weight:normal}
+.app.menuing .machine,.app.menuing .coins,.app.menuing .row,.app.menuing .timebar,.app.menuing .stars,.app.menuing #home{display:none}
+.app:not(.menuing) .menu{display:none}
+.timebar{position:relative;background:var(--card);border-radius:14px;height:30px;overflow:hidden}.timebar div{height:100%;background:#4ac26b;transition:width .1s linear}.timebar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:20px;color:#222}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:5}.overlay[hidden]{display:none}
+.rcard{background:var(--card);border-radius:24px;padding:26px;text-align:center;display:flex;flex-direction:column;gap:12px;min-width:260px}.rcard h2{margin:0;font-size:28px}.rcard .big{font-size:56px;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="app menuing">
+  <header>
+    <h1>🧃 じはんきで おかいもの</h1>
+    <div class="top"><button class="sound" id="home" aria-label="ホーム">🏠</button><div class="stars">⭐ <span id="stars">0</span></div><button class="sound" id="snd" aria-label="おと">🔊</button></div>
+  </header>
+  <section class="menu">
+    <h2>どっちで あそぶ?</h2>
+    <button class="btn big" id="m1">🧒 のんびり<small>おつりも もらえるよ</small></button>
+    <button class="btn big" id="m2">⏱ タイムアタック<small>60びょうで ぴったり いれよう!</small></button>
+  </section>
+  <div class="timebar" id="timebar" hidden><div id="tfill" style="width:100%"></div><span>のこり <b id="tnum">60</b> びょう</span></div>
+  <section class="machine">
+    <div class="window" id="win">
+      <div class="price"><span id="price">170</span><small>えん</small></div>
+      <div class="can" id="can">🍎</div>
+      <div class="name" id="name">りんごジュース</div>
+    </div>
+    <div class="panel">
+      <div class="lcd">いれた <b id="sum">0</b> えん</div>
+      <div class="need" id="need"></div>
+      <div class="pile" id="pile"></div>
+    </div>
+    <div class="tray" id="tray"></div>
+  </section>
+  <section class="coins">
+    <button class="coin c10" data-v="10"><span>10</span><small>えん</small></button>
+    <button class="coin c50" data-v="50"><i>50</i><span></span><small>えん</small></button>
+    <button class="coin c100" data-v="100"><span>100</span><small>えん</small></button>
+  </section>
+  <div class="row">
+    <button class="btn" id="undo">↩ もどす</button>
+    <button class="btn go" id="next" hidden>つぎへ ▶</button>
+  </div>
+</div>
+<div class="overlay" id="ov" hidden><div class="rcard"><h2>しゅうりょう!</h2><div class="big" id="ovs">⭐ 0</div><div id="ovb"></div><button class="btn go" id="again">もういちど</button><button class="btn" id="tomenu">メニューへ</button></div></div>
+<script>
+const drinks=[["🍎","りんごジュース"],["🍊","オレンジジュース"],["🍇","ぶどうジュース"],["🥛","ぎゅうにゅう"],["🍵","おちゃ"],["🍓","いちごジュース"],["🍑","もものジュース"],["🍋","れもんジュース"]];
+const $=id=>document.getElementById(id);
+let price=0,sum=0,round=0,done=false,stars=0,lastP=0,lastD=-1,sound=true,ac=null,mode="kids",playing=false,endAt=0,tm=null;
+function tone(f,d,t){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type="triangle";o.connect(g);g.connect(ac.destination);const s=ac.currentTime+(t||0);g.gain.setValueAtTime(.25,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.start(s);o.stop(s+d)}catch(e){}}
+function say(t){if(!sound||mode==="time")return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ja-JP";u.rate=.85;u.pitch=1.2;speechSynthesis.speak(u)}catch(e){}}
+function sfx(f,d,t){if(sound)tone(f,d,t)}
+function render(){
+  $("sum").textContent=sum;
+  $("price").textContent=price;
+  if(!done)$("need").textContent=sum===0?"":"あと "+(price-sum)+" えん";
+}
+function newRound(){
+  done=false;sum=0;
+  const max=mode==="time"?(stars<3?100:200):(round<3?50:round<6?100:200);
+  let p;do{p=10*(1+Math.floor(Math.random()*(max/10)))}while(p===lastP);
+  lastP=p;price=p;
+  let d;do{d=Math.floor(Math.random()*drinks.length)}while(d===lastD);
+  lastD=d;
+  $("can").textContent=drinks[d][0];$("name").textContent=drinks[d][1];
+  $("can").classList.remove("gone");
+  $("pile").innerHTML="";$("tray").innerHTML="";$("need").textContent="";
+  $("next").hidden=true;$("undo").hidden=false;
+  render();
+  say(price+"円");
+}
+function insert(v){
+  if(done)return;
+  sum+=v;
+  const c=document.createElement("div");c.className="chip c"+v;c.textContent=v;$("pile").appendChild(c);
+  sfx(520+v*2,.15);
+  render();
+  say(sum+"円");
+  if(sum>=price){done=true;$("undo").hidden=true;if(mode==="time")timeResult(sum===price);else setTimeout(buy,900)}
+}
+function buy(){
+  $("can").classList.add("gone");
+  const it=document.createElement("div");it.className="item";it.textContent=drinks[lastD][0];$("tray").appendChild(it);
+  sfx(880,.2);sfx(1175,.4,.15);
+  stars++;round++;$("stars").textContent=stars;
+  let ch=sum-price;
+  if(ch===0){$("need").textContent="ぴったり! すごい!";say("ぴったり! すごい!")}
+  else{
+    $("need").textContent="おつり "+ch+" えん";
+    say("おつりは"+ch+"円");
+    let i=0;
+    for(const v of [100,50,10]){
+      while(ch>=v){
+        const c=document.createElement("div");c.className="chg c"+v;c.textContent=v;c.style.animationDelay=(.5+i*.2)+"s";
+        $("tray").appendChild(c);ch-=v;i++;
+        sfx(700,.1,.5+i*.2);
+      }
+    }
+  }
+  $("next").hidden=false;
+}
+document.querySelectorAll(".coin").forEach(b=>b.addEventListener("click",()=>insert(+b.dataset.v)));
+$("undo").addEventListener("click",()=>{if(done)return;sum=0;$("pile").innerHTML="";$("need").textContent="";render();sfx(300,.15)});
+$("next").addEventListener("click",newRound);
+function best(){try{return +localStorage.getItem("vend-best")||0}catch(e){return 0}}
+function setBest(v){try{localStorage.setItem("vend-best",v)}catch(e){}}
+function startMode(m){
+  mode=m;stars=0;round=0;playing=true;
+  $("stars").textContent=0;$("ov").hidden=true;
+  document.querySelector(".app").classList.remove("menuing");
+  $("timebar").hidden=m!=="time";
+  clearInterval(tm);
+  if(m==="time"){endAt=Date.now()+60000;tick();tm=setInterval(tick,100)}
+  newRound();
+}
+function tick(){
+  const l=Math.max(0,endAt-Date.now());
+  $("tnum").textContent=Math.ceil(l/1000);
+  $("tfill").style.width=(l/600)+"%";
+  if(l<=0){clearInterval(tm);finish()}
+}
+function finish(){
+  playing=false;done=true;
+  sfx(660,.2);sfx(523,.2,.2);sfx(784,.4,.4);
+  const b=best(),nb=stars>b;
+  if(nb)setBest(stars);
+  $("ovs").textContent="⭐ "+stars;
+  $("ovb").textContent=nb?"しんきろく!":"ベスト ⭐ "+b;
+  $("ov").hidden=false;
+}
+function goMenu(){playing=false;clearInterval(tm);$("ov").hidden=true;document.querySelector(".app").classList.add("menuing")}
+function timeResult(ok){
+  if(!playing)return;
+  if(ok){
+    stars++;$("stars").textContent=stars;sfx(880,.15);sfx(1175,.25,.1);
+    $("need").textContent="ぴったり! +1";
+    $("can").classList.add("gone");
+    const it=document.createElement("div");it.className="item";it.textContent=drinks[lastD][0];$("tray").appendChild(it);
+  }else{
+    sfx(200,.4);$("need").textContent="おおすぎ! ざんねん";
+    $("win").animate([{transform:"translateX(-8px)"},{transform:"translateX(8px)"},{transform:"none"}],{duration:300,iterations:2});
+  }
+  setTimeout(()=>{if(playing)newRound()},ok?500:700);
+}
+$("m1").addEventListener("click",()=>startMode("kids"));
+$("m2").addEventListener("click",()=>startMode("time"));
+$("again").addEventListener("click",()=>startMode("time"));
+$("tomenu").addEventListener("click",goMenu);
+$("home").addEventListener("click",goMenu);
+$("win").addEventListener("click",()=>say(price+"円"));
+$("snd").addEventListener("click",()=>{sound=!sound;$("snd").textContent=sound?"🔊":"🔇";if(!sound){try{speechSynthesis.cancel()}catch(e){}}});
+newRound();
+</script>
+</body>
+</html>
