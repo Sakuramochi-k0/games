@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>漢字ぷよ</title>
+<meta name="claude:search" content="ぷよぷよ風の落ちものパズル。漢字2文字の言葉を左から右、または上から下の並びで作ると消える。爆弾ブロックで救済。タイトルで好きな言葉を設定でき、スマホの十字キーと回転ボタンで遊ぶ。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#14161f;--fg:#f3f3f7;--pn:#232737;--ac:#ff7a59;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow:hidden}
+#title,#game{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:12px;box-sizing:border-box}
+#game{display:none;justify-content:space-between}
+h1{font-size:34px;margin:18px 0 4px;color:var(--ac)}
+p.s{margin:4px 0 14px;opacity:.7;font-size:13px;text-align:center}
+.row{display:flex;gap:8px;margin:5px 0;align-items:center}
+input{width:90px;font-size:28px;text-align:center;padding:6px;border-radius:10px;border:2px solid #3a4060;background:var(--pn);color:var(--fg)}
+button{font-family:inherit;color:var(--fg);background:var(--pn);border:2px solid #3a4060;border-radius:12px;font-size:18px;padding:8px 14px}
+button.m{background:var(--ac);border-color:var(--ac);font-size:22px;padding:12px 40px;margin-top:14px;font-weight:700}
+#err{color:#ff8a8a;min-height:20px;font-size:13px}
+#bar{display:flex;gap:10px;align-items:center;font-size:15px}
+#ctl{display:flex;justify-content:space-between;width:100%;max-width:420px;align-items:center}
+.dp{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:6px}
+.dp button,.rt button{padding:0;font-size:24px}
+.rt{display:flex;gap:12px}.rt button{width:74px;height:74px;border-radius:50%;font-size:30px}
+#ov{position:absolute;inset:0;background:#000c;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:26px}
+canvas{touch-action:none;background:#0d0f16;border-radius:8px;border:2px solid #3a4060}
+</style></head><body>
+<div id="title">
+<h1>漢字ぷよ</h1>
+<p class="s">漢字2文字の言葉を「左→右」か「上→下」に並べると消える!<br>たまに降る💣は周りを爆破して救済</p>
+<div id="wl"></div>
+<div class="row"><button id="add">＋ 言葉を追加</button></div>
+<div class="row">ダミー漢字の量 <input id="dm" type="range" min="0" max="50" step="5" value="20" style="width:130px" oninput="$('dv').textContent=this.value+'%'"><b id="dv">20%</b></div>
+<div class="row">爆弾の出やすさ <input id="bm" type="range" min="0" max="10" step="1" value="3" style="width:130px" oninput="$('bv').textContent=this.value+'%'"><b id="bv">3%</b></div>
+<div id="err"></div>
+<button class="m" id="start">スタート</button>
+</div>
+<div id="game">
+<div id="bar"><span>スコア <b id="sc">0</b></span><span>Lv <b id="lv">1</b></span><span>最大連鎖 <b id="ch">0</b></span><span>NEXT</span><canvas id="nx" width="44" height="80" style="width:30px;height:55px"></canvas></div>
+<canvas id="cv"></canvas>
+<div id="ctl">
+<div class="dp"><span></span><button data-k="up">⤒</button><span></span><button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button></div>
+<div class="rt"><button data-k="rl">⟲</button><button data-k="rr">⟳</button></div>
+</div>
+<div id="ov"><div id="ovt">ゲームオーバー</div><button class="m" id="again">もう一度</button><button id="back">タイトルへ</button></div>
+</div>
+<script>
+const W=6,H=12,D=[[-1,0],[0,1],[1,0],[0,-1]];
+let words=[["芦","澤"],["利","光"],["小","林"]],grid,cur,nxt,score,maxch,state,last=0,flash=new Set(),cleared=0;
+const $=id=>document.getElementById(id),cv=$("cv"),X=cv.getContext("2d"),nc=$("nx").getContext("2d");
+let cs=40;
+function addRow(v){const d=document.createElement("div");d.className="row";d.innerHTML='<input maxlength="2" placeholder="漢字2字"><button>✕</button>';d.firstChild.value=v||"";d.lastChild.onclick=()=>{if($("wl").children.length>1)d.remove()};$("wl").appendChild(d)}
+addRow("芦澤");addRow("利光");addRow("小林");
+$("add").onclick=()=>{if($("wl").children.length<5)addRow("")};
+$("start").onclick=()=>{const ws=[];for(const d of $("wl").children){const v=[...d.firstChild.value.trim()];if(v.length==0)continue;if(v.length!=2){$("err").textContent="言葉は漢字2文字で入れてね";return}ws.push(v)}
+if(!ws.length){$("err").textContent="言葉を1つ以上入れてね";return}
+$("err").textContent="";dum=$("dm").value/100;bombP=$("bm").value/100;words=ws;$("title").style.display="none";$("game").style.display="flex";resize();begin()};
+$("again").onclick=begin;
+$("back").onclick=()=>{state="title";$("game").style.display="none";$("title").style.display="flex"};
+function resize(){const aw=Math.min(innerWidth-24,420),ah=innerHeight-250;cs=Math.floor(Math.max(24,Math.min(aw/W,ah/H)));cv.width=cs*W;cv.height=cs*H;draw()}
+addEventListener("resize",()=>{if(state&&state!="title")resize()});
+const rnd=a=>a[Math.random()*a.length|0];
+let sinceB=0,dum=.2,bombP=.03,blocks=0;const level=()=>1+Math.floor(blocks/20);
+function mk(){const all=words.flat(),pool=[..."山川空海花石森雲雨星風月火水木金土日田鳥魚"].filter(x=>!all.includes(x));const pick=()=>Math.random()<dum?rnd(pool):rnd(all);let a,b;if(Math.random()<.12)[a,b]=rnd(words);else{a=pick();b=pick()}
+if(sinceB>=25||Math.random()<bombP){a="B";b=null;sinceB=0}else sinceB++;return[a,b]}
+function begin(){sinceB=0;blocks=0;grid=Array.from({length:H},()=>Array(W).fill(null));score=0;maxch=0;cleared=0;flash=new Set();$("ov").style.display="none";nxt=mk();spawn();state="play";upd()}
+function spawn(){blocks+=nxt[1]?2:1;$("lv").textContent=level();const[a,b]=nxt;nxt=mk();cur={r:0,c:2,o:2,a,b};drawNext();if(!valid(cur)){over()}}
+function over(){state="over";cur=null;$("ov").style.display="flex";draw()}
+const cells=p=>[[p.r,p.c,p.a],[p.r+D[p.o][0],p.c+D[p.o][1],p.b]].filter(x=>x[2]);
+const free=(r,c)=>c>=0&&c<W&&r<H&&(r<0||!grid[r][c]);
+const valid=p=>cells(p).every(([r,c])=>free(r,c));
+function move(dr,dc){if(state!="play")return false;const n={...cur,r:cur.r+dr,c:cur.c+dc};if(valid(n)){cur=n;draw();return true}return false}
+function rot(d){if(state!="play")return;const o=(cur.o+d+4)%4;for(const k of[0,1,-1]){const n={...cur,o,c:cur.c+k};if(valid(n)){cur=n;draw();return}}}
+function lock(){for(const[r,c,v]of cells(cur))if(r>=0)grid[r][c]=v;cur=null;state="resolve";resolve(0)}
+function gravity(){for(let c=0;c<W;c++){let w=H-1;for(let r=H-1;r>=0;r--)if(grid[r][c]){const v=grid[r][c];grid[r][c]=null;grid[w][c]=v;w--}}}
+function find(){const s=new Set();for(let r=0;r<H;r++)for(let c=0;c<W;c++){const v=grid[r][c];if(!v)continue;
+if(v=="B"){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const y=r+i,x=c+j;if(y>=0&&y<H&&x>=0&&x<W)s.add(y+","+x)}continue}
+for(const[a,b]of words){if(v!=a)continue;
+if(c+1<W&&grid[r][c+1]==b){s.add(r+","+c);s.add(r+","+(c+1))}
+if(r+1<H&&grid[r+1][c]==b){s.add(r+","+c);s.add((r+1)+","+c)}}}return s}
+function resolve(ch){gravity();draw();const s=find();
+if(!s.size){if(ch>maxch)maxch=ch;upd();state="play";spawn();last=performance.now();draw();return}
+flash=s;draw();
+setTimeout(()=>{for(const k of s){const[r,c]=k.split(",");grid[r][c]=null}flash=new Set();
+score+=s.size*10*(ch+1)*(ch+1);cleared+=s.size;upd();resolve(ch+1)},450)}
+function upd(){$("sc").textContent=score;$("ch").textContent=maxch}
+function inf(v){for(let i=0;i<words.length;i++){if(words[i][0]==v)return[i,1];if(words[i][1]==v)return[i,2]}return null}
+function hue(ch){const f=inf(ch);if(!f)return"#6b7280";return"hsl("+(f[0]*360/words.length+10)+" 60% 42%)"}
+function blk(g,x,y,s,v,fl){g.fillStyle=fl?"#fff":v=="B"?"#333":hue(v);g.beginPath();g.roundRect(x+1,y+1,s-2,s-2,s*.2);g.fill();
+g.fillStyle=fl?"#000":"#fff";g.font="bold "+(s*.62)+"px 'Hiragino Mincho ProN','Noto Serif JP',serif";g.textAlign="center";g.textBaseline="middle";g.fillText(v=="B"?"💣":v,x+s/2,y+s/2+s*.04);const f=v=="B"||fl?null:inf(v);if(f){const t=s*.2,m=2,h=t*.6,cx=x+s/2,cy=y+s/2;g.beginPath();
+if(f[1]==1){g.fillStyle="rgba(255,255,255,.9)";g.moveTo(x+s-m-t,cy-h);g.lineTo(x+s-m,cy);g.lineTo(x+s-m-t,cy+h);g.moveTo(cx-h,y+s-m-t);g.lineTo(cx,y+s-m);g.lineTo(cx+h,y+s-m-t)}
+else{g.fillStyle="rgba(0,0,0,.5)";g.moveTo(x+m,cy-h);g.lineTo(x+m+t,cy);g.lineTo(x+m,cy+h);g.moveTo(cx-h,y+m);g.lineTo(cx,y+m+t);g.lineTo(cx+h,y+m)}
+g.fill()}}
+function draw(){X.clearRect(0,0,cv.width,cv.height);X.strokeStyle="#1d2130";for(let i=1;i<W;i++){X.beginPath();X.moveTo(i*cs,0);X.lineTo(i*cs,H*cs);X.stroke()}
+for(let r=0;r<H;r++)for(let c=0;c<W;c++)if(grid&&grid[r][c])blk(X,c*cs,r*cs,cs,grid[r][c],flash.has(r+","+c)&&Math.floor(performance.now()/90)%2==0);
+if(cur)for(const[r,c,v]of cells(cur))if(r>=0)blk(X,c*cs,r*cs,cs,v,false);
+if(state=="resolve"&&flash.size)requestAnimationFrame(draw)}
+function drawNext(){nc.clearRect(0,0,44,80);if(nxt){blk(nc,0,0,40,nxt[0]);if(nxt[1])blk(nc,0,40,40,nxt[1])}}
+function loop(t){if(state=="play"){const sp=Math.max(120,900-(level()-1)*50);if(t-last>sp){last=t;if(!move(1,0))lock()}}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+const act={left:()=>move(0,-1),right:()=>move(0,1),down:()=>{if(state!="play")return;if(!move(1,0))lock()},up:()=>{if(state!="play")return;while(move(1,0));lock()},rl:()=>rot(-1),rr:()=>rot(1)};
+document.querySelectorAll("[data-k]").forEach(b=>{const k=b.dataset.k;let t1,t2;const stop=()=>{clearTimeout(t1);clearInterval(t2)};
+b.addEventListener("pointerdown",e=>{e.preventDefault();act[k]();if(k=="left"||k=="right"||k=="down"){t1=setTimeout(()=>{t2=setInterval(act[k],70)},200)}});
+["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,stop))});
+(()=>{let id=null,sx,sy,ax,ay,t0,moved,dropped;
+cv.addEventListener("pointerdown",e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);id=e.pointerId;sx=ax=e.clientX;sy=ay=e.clientY;t0=performance.now();moved=false;dropped=false});
+cv.addEventListener("pointermove",e=>{if(e.pointerId!==id)return;const dx=e.clientX-ax,dy=e.clientY-ay;
+if(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)moved=true;
+if(Math.abs(dx)>=cs*.8){act[dx>0?"right":"left"]();ax+=dx>0?cs*.8:-cs*.8}
+if(dy>=cs*.6){act.down();ay+=cs*.6}else if(e.clientY-sy<-cs*1.5&&!dropped){dropped=true;act.up()}});
+cv.addEventListener("pointerup",e=>{if(e.pointerId!==id)return;id=null;if(!moved&&performance.now()-t0<300)act.rr()});
+cv.addEventListener("pointercancel",()=>{id=null})})();
+addEventListener("keydown",e=>{const m={ArrowLeft:"left",ArrowRight:"right",ArrowDown:"down",ArrowUp:"up",z:"rl",x:"rr"}[e.key];if(m){e.preventDefault();act[m]()}});
+</script></body></html>
