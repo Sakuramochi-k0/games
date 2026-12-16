@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>【アプリ】オセロ</title>
+<meta name="claude:search" content="オセロ(リバーシ)のゲーム。通常の8×8と、小さい子向けの4×4など4〜8の盤面を選べる。CPU対戦とふたり対戦があり、スコアルールでは早く打つほど1手ごとにボーナス点が入り、ボーナス合計と石の数の合計で勝敗が決まる。">
+<style>
+:root{--bg:#f2f5f4;--fg:#16302b;--card:#ffffff;--line:#c9d6d2;--accent:#0f766e;--accent-fg:#fff;--board:#1d7a4e;--frame:#8a5a2b;--warn:#c2410c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c19;--fg:#e6f1ee;--card:#172925;--line:#2b423c;--accent:#2dd4bf;--accent-fg:#06201c;--board:#17613d;--frame:#6b4521;--warn:#fb923c}}
+:root[data-theme="dark"]{--bg:#0f1c19;--fg:#e6f1ee;--card:#172925;--line:#2b423c;--accent:#2dd4bf;--accent-fg:#06201c;--board:#17613d;--frame:#6b4521;--warn:#fb923c}
+*{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Maru Gothic ProN","Yu Gothic","Meiryo",sans-serif;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:480px;padding:16px}
+h1{font-size:28px;margin:8px 0 16px;text-align:center}
+.group{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.group h2{font-size:15px;margin:0 0 8px}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;padding:14px 6px;font:inherit;font-size:16px;border:2px solid var(--line);background:transparent;color:var(--fg);border-radius:10px}
+.seg button.on{border-color:var(--accent);background:var(--accent);color:var(--accent-fg);font-weight:bold}
+.go{width:100%;padding:18px;font:inherit;font-size:20px;font-weight:bold;border:0;border-radius:14px;background:var(--accent);color:var(--accent-fg)}
+.note{font-size:13px;opacity:.75;margin:6px 0 0}
+#game{display:none}
+.bar{display:flex;gap:8px;margin-bottom:10px}
+.pl{flex:1;border:3px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:var(--card)}
+.pl.turn{border-color:var(--accent)}
+.pl b{font-size:22px}
+.pl .pts{font-size:15px;min-height:20px}
+.pl .pts.low{color:var(--warn);font-weight:bold}
+.disc{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-3px;margin-right:4px}
+.d1{background:#111;border:1px solid #555}.d2{background:#fff;border:1px solid #999}
+#board{display:grid;gap:3px;background:var(--frame);padding:8px;border-radius:12px;aspect-ratio:1;width:100%}
+.c{background:var(--board);border:0;padding:0;display:flex;align-items:center;justify-content:center;border-radius:3px;position:relative}
+.c .disc{width:84%;height:84%;margin:0;vertical-align:0}
+.c .hint{width:22%;height:22%;border-radius:50%;background:rgba(255,255,255,.4)}
+.pop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:bold;font-size:clamp(16px,5vw,26px);color:#fde047;text-shadow:0 1px 3px #000;pointer-events:none;animation:rise 1.2s ease-out forwards}
+@keyframes rise{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-230%)}}
+.msg{text-align:center;min-height:26px;margin:10px 0;font-size:17px}
+.row{display:flex;gap:8px}
+.row button{flex:1;padding:12px;font:inherit;font-size:15px;border:2px solid var(--line);background:transparent;color:var(--fg);border-radius:10px}
+#over{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:20px}
+#over>div{background:var(--card);border-radius:16px;padding:22px;max-width:380px;width:100%;text-align:center}
+#over h2{font-size:26px;margin:0 0 10px}
+#over p{margin:6px 0;font-size:16px}
+#over button{margin-top:14px;width:100%;padding:14px;font:inherit;font-size:17px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-fg)}
+</style>
+</head>
+<body>
+<main>
+<section id="menu">
+<h1>オセロ</h1>
+<div class="group"><h2>ばんの大きさ</h2><div class="seg" id="sN"><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button><button data-v="8" class="on">8</button></div><p class="note">4×4はちびっこ向け、8×8がふつうのオセロです。</p></div>
+<div class="group"><h2>ルール</h2><div class="seg" id="sS"><button data-v="0" class="on">ふつう</button><button data-v="1">スコアルール</button></div>
+<p class="note">スコアルール: 早く打つほど1手ごとのボーナスが多くなります(5秒以内+5、12秒以内+3、25秒以内+1、それより遅いと+0)。最後は「ボーナス合計+石の数」で勝負!</p></div>
+<div class="group"><h2>あいて</h2><div class="seg" id="sC"><button data-v="1" class="on">CPU</button><button data-v="0">ふたり</button></div></div>
+<button class="go" id="start">はじめる</button>
+</section>
+<section id="game">
+<div class="bar"><div class="pl" id="p1"></div><div class="pl" id="p2"></div></div>
+<div id="board"></div>
+<div class="msg" id="msg"></div>
+<div class="note" id="live" style="text-align:center;min-height:20px;margin:-6px 0 10px"></div>
+<div class="row"><button id="again">やりなおす</button><button id="home">メニュー</button></div>
+</section>
+</main>
+<div id="over"><div><h2 id="ot"></h2><div id="od"></div><button id="oa">もういちど</button><button id="oh" style="background:transparent;color:var(--fg);border:2px solid var(--line)">メニュー</button></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const cfg={n:8,score:0,cpu:1};
+const D=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+let N,B,turn,sc,over,timer,busy,lastGain,turnStart;
+function seg(id,key){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(x=>x.classList.remove('on'));b.classList.add('on');cfg[key]=+b.dataset.v;});}
+seg('#sN','n');seg('#sS','score');seg('#sC','cpu');
+function nm(p){return p==1?'くろ':(cfg.cpu?'CPU':'しろ');}
+function flips(r,c,p){if(B[r][c])return[];const out=[];for(const[dr,dc]of D){let x=r+dr,y=c+dc;const t=[];while(x>=0&&y>=0&&x<N&&y<N&&B[x][y]==3-p){t.push([x,y]);x+=dr;y+=dc}if(t.length&&x>=0&&y>=0&&x<N&&y<N&&B[x][y]==p)out.push(...t)}return out}
+function moves(p){const m=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++){const f=flips(r,c,p);if(f.length)m.push([r,c,f])}return m}
+function count(p){return B.flat().filter(v=>v==p).length}
+function start(){N=cfg.n;B=Array.from({length:N},()=>Array(N).fill(0));const m=Math.floor(N/2);B[m-1][m-1]=B[m][m]=2;B[m-1][m]=B[m][m-1]=1;turn=1;over=false;busy=false;sc=[0,0,0];lastGain=null;turnStart=performance.now();
+$('#menu').style.display='none';$('#game').style.display='block';$('#over').style.display='none';
+const bd=$('#board');bd.style.gridTemplateColumns=`repeat(${N},1fr)`;bd.style.gridTemplateRows=`repeat(${N},1fr)`;
+$('#msg').textContent='';render();clearInterval(timer);timer=setInterval(tick,100);}
+function render(){
+const bd=$('#board');bd.innerHTML='';const mv=(!over&&!(cfg.cpu&&turn==2))?moves(turn):[];
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){const b=document.createElement('button');b.className='c';b.setAttribute('aria-label',`${r+1}行${c+1}列`);
+if(B[r][c])b.innerHTML=`<span class="disc d${B[r][c]}"></span>`;else if(mv.some(m=>m[0]==r&&m[1]==c))b.innerHTML='<span class="hint"></span>';
+if(lastGain&&lastGain.r==r&&lastGain.c==c)b.insertAdjacentHTML('beforeend',`<span class="pop">+${lastGain.g}</span>`);b.onclick=()=>humanMove(r,c);bd.appendChild(b)}
+for(const p of[1,2]){const e=$('#p'+p);e.className='pl'+(turn==p&&!over?' turn':'');
+e.innerHTML=`<span class="disc d${p}"></span>${nm(p)} <b>${count(p)}</b><div class="pts">${cfg.score?'ボーナス '+sc[p]+' 点':''}</div>`}
+}
+function humanMove(r,c){if(over||busy||(cfg.cpu&&turn==2))return;const f=flips(r,c,turn);if(!f.length)return;play(r,c,f,(performance.now()-turnStart)/1000)}
+function play(r,c,f,sec){const who=turn;let gm='';if(cfg.score){const g=bonus(sec);sc[who]+=g;lastGain={r,c,g};gm=`${nm(who)}: +${g}点(${sec.toFixed(1)}秒)`}else lastGain=null;B[r][c]=turn;f.forEach(([x,y])=>B[x][y]=turn);
+let nx=3-turn;
+if(moves(nx).length){turn=nx;$('#msg').textContent=gm}
+else if(moves(turn).length){$('#msg').textContent=gm+' '+nm(nx)+'は打てないのでパス!'}
+else{render();return finish()}
+turnStart=performance.now();render();
+if(cfg.cpu&&turn==2&&!over){busy=true;setTimeout(cpuMove,700)}
+}
+function cpuMove(){if(over)return;const m=moves(2);if(!m.length){busy=false;return}
+m.sort((a,b)=>b[2].length-a[2].length);const top=m.filter(x=>x[2].length==m[0][2].length);const k=top[Math.floor(Math.random()*top.length)];
+
+busy=false;play(k[0],k[1],k[2],2+Math.random()*14);}
+function bonus(t){return t<=5?5:t<=12?3:t<=25?1:0}
+function tick(){const L=$('#live');if(over||!cfg.score||(cfg.cpu&&turn==2)){L.textContent='';return}const t=(performance.now()-turnStart)/1000;L.textContent=`いま打つと +${bonus(t)}点(${Math.floor(t)}秒)`}
+function finish(){over=true;clearInterval(timer);
+const a=count(1),b=count(2);let t1=a,t2=b,d=`石: くろ ${a} / ${nm(2)} ${b}`;
+if(cfg.score){const s1=sc[1],s2=sc[2];t1=a+s1;t2=b+s2;d+=`<br>ボーナス: ${s1} / ${s2}<br>ごうけい: <b>${t1}</b> / <b>${t2}</b>`}
+$('#ot').textContent=t1>t2?'くろのかち!':t2>t1?nm(2)+'のかち!':'ひきわけ';$('#od').innerHTML=`<p>${d}</p>`;$('#over').style.display='flex'}
+$('#start').onclick=start;$('#again').onclick=start;$('#oa').onclick=start;
+function home(){clearInterval(timer);over=true;$('#over').style.display='none';$('#game').style.display='none';$('#menu').style.display='block'}
+$('#home').onclick=home;$('#oh').onclick=home;
+</script>
+</body>
+</html>
