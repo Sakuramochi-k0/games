@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>山盛りポテト</title>
+<meta name="claude:search" content="ポテトを積み上げていく物理パズルゲーム。動物タワーバトルのように、上から落とすポテトを重ねて、バランスが崩れて落ちたらゲームオーバー。進むほど縦向きの短いポテトや長いポテトが降ってくる。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff3d6;--fg:#5a3a10;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a1d0c;--fg:#ffe9b8}}
+:root[data-theme="dark"]{--bg:#2a1d0c;--fg:#ffe9b8}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+canvas{height:100%;max-width:100%;aspect-ratio:9/16}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+const {Engine,Bodies,Body,Composite}=Matter;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=360,H=640,dpr=Math.min(devicePixelRatio||1,2);
+cv.width=W*dpr;cv.height=H*dpr;
+const GROUND=560,HOLDY=90;
+const KINDS=[{w:130,h:30},{w:30,h:64},{w:30,h:140}];
+let eng,st='title',score=0,best=0,cur=null,curX=W/2,cool=0,cam=0,drops=[],down=false,overT=0;
+try{best=+localStorage.getItem('potato-best')||0}catch(e){}
+
+function kind(n){
+  const r=Math.random();
+  if(n<5)return 0;
+  if(n<12)return r<.75?0:1;
+  if(n<22)return r<.55?0:r<.85?1:2;
+  return r<.4?0:r<.65?1:2;
+}
+function start(){
+  eng=Engine.create();
+  const plate=Bodies.rectangle(W/2,GROUND+15,200,30,{isStatic:true,friction:1});
+  Composite.add(eng.world,plate);
+  drops=[];score=0;cam=0;cool=0;st='play';spawn();
+}
+function spawn(){cur=KINDS[kind(drops.length)];}
+function clampX(){if(cur)curX=Math.max(cur.w/2,Math.min(W-cur.w/2,curX));}
+function drop(){
+  if(!cur)return;
+  clampX();
+  const r=Math.min(cur.w,cur.h)/2*.8;
+  const b=Bodies.rectangle(curX,HOLDY-cam,cur.w,cur.h,{chamfer:{radius:r},friction:.8,frictionStatic:1,restitution:0,density:.002});
+  b.age=0;drops.push(b);Composite.add(eng.world,b);
+  score=drops.length;cur=null;cool=40;
+}
+function px(e){const r=cv.getBoundingClientRect();return (e.clientX-r.left)/r.width*W;}
+cv.addEventListener('pointerdown',e=>{
+  if(st==='title'){start();return;}
+  if(st==='over'){if(performance.now()-overT>600)start();return;}
+  down=true;curX=px(e);clampX();
+});
+cv.addEventListener('pointermove',e=>{if(down&&st==='play'){curX=px(e);clampX();}});
+addEventListener('pointerup',()=>{if(down&&st==='play')drop();down=false;});
+
+function step(){
+  Engine.update(eng,1000/60);
+  if(!cur&&--cool<=0)spawn();
+  let top=GROUND;
+  for(const b of drops){
+    b.age++;
+    if(b.position.y>GROUND+250){gameOver();return;}
+    if(b.age>60&&b.bounds.min.y<top)top=b.bounds.min.y;
+  }
+  const t=Math.max(0,300-top);
+  cam+=(t-cam)*.05;
+}
+function gameOver(){
+  st='over';overT=performance.now();
+  if(score>best){best=score;try{localStorage.setItem('potato-best',String(best))}catch(e){}}
+}
+function txt(s,x,y,size,col,w){ctx.font=(w||'bold')+' '+size+'px sans-serif';ctx.fillStyle=col;ctx.textAlign='center';ctx.fillText(s,x,y);}
+function drawPotato(b){
+  ctx.beginPath();
+  b.vertices.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));
+  ctx.closePath();
+  ctx.fillStyle='#f3c54a';ctx.strokeStyle='#d99a1f';ctx.lineWidth=4;ctx.lineJoin='round';
+  ctx.fill();ctx.stroke();
+  ctx.fillStyle='#c98a1a';
+  for(const [dx,dy] of [[-.2,-.15],[.15,.1],[0,.3]]){
+    const L=Math.max(b.bounds.max.x-b.bounds.min.x,b.bounds.max.y-b.bounds.min.y);
+    ctx.beginPath();ctx.arc(b.position.x+dx*L*.5,b.position.y+dy*L*.2,2,0,7);ctx.fill();
+  }
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const fg=getComputedStyle(document.body).color;
+  if(st==='title'){
+    txt('🍟',W/2,230,90,fg);
+    txt('山盛りポテト',W/2,320,44,fg);
+    txt('ポテトを積んで山盛りにしよう',W/2,365,16,fg,'normal');
+    txt('くずれて落ちたらおしまい',W/2,390,16,fg,'normal');
+    txt('タップでスタート',W/2,470,24,fg);
+    txt('ベスト '+best,W/2,510,16,fg,'normal');
+    return;
+  }
+  ctx.save();ctx.translate(0,cam);
+  ctx.fillStyle='#f7efe0';ctx.strokeStyle='#b08a4a';ctx.lineWidth=4;
+  ctx.beginPath();ctx.roundRect(W/2-100,GROUND,200,30,10);ctx.fill();ctx.stroke();
+  drops.forEach(drawPotato);
+  ctx.restore();
+  if(cur&&st==='play'){
+    ctx.strokeStyle=fg;ctx.globalAlpha=.25;ctx.setLineDash([6,8]);ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(curX,HOLDY+cur.h/2);ctx.lineTo(curX,H);ctx.stroke();
+    ctx.setLineDash([]);ctx.globalAlpha=1;
+    ctx.fillStyle='#f3c54a';ctx.strokeStyle='#d99a1f';ctx.lineWidth=4;
+    ctx.beginPath();ctx.roundRect(curX-cur.w/2,HOLDY-cur.h/2,cur.w,cur.h,Math.min(cur.w,cur.h)/2*.8);
+    ctx.fill();ctx.stroke();
+  }
+  ctx.textAlign='left';ctx.font='bold 28px sans-serif';ctx.fillStyle=fg;ctx.fillText(score+' 本',16,40);
+  if(st==='play'&&drops.length<1)txt('ドラッグで位置を決めて、はなすと落ちる',W/2,H-30,15,fg,'normal');
+  if(st==='over'){
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,H);
+    txt('ゲームオーバー',W/2,250,36,'#fff');
+    txt(score+' 本',W/2,320,48,'#f3c54a');
+    txt(score>=best&&score>0?'ベスト更新!':'ベスト '+best,W/2,362,18,'#fff','normal');
+    txt('タップでもういちど',W/2,440,22,'#fff');
+  }
+}
+function loop(){if(st==='play')step();draw();requestAnimationFrame(loop);}
+loop();
+</script>
+</body>
+</html>
