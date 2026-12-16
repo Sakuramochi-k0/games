@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>【アプリ】たまごをわろう!</title>
+<meta name="claude:search" content="恐竜の卵を割るタップゲーム。卵がプルプル揺れたらタップしてひびを入れ、ひよこや恐竜を誕生させる。3〜4歳向けのこどもモードと、反射神経でスコアを競うおとなモードがある。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff3c9;--fg:#5a3b12;--card:#fff;--accent:#ff8a3d;--egg1:#fffdf5;--egg2:#f1dfae;--spot:#9ed36a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2b2412;--fg:#fbe9b7;--card:#3d3319;--accent:#ff9d57}}
+:root[data-theme="dark"]{--bg:#2b2412;--fg:#fbe9b7;--card:#3d3319;--accent:#ff9d57}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation}
+.screen{display:none;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;gap:18px;padding:16px;text-align:center}
+.screen.on{display:flex}
+h1{font-size:clamp(28px,8vw,44px);margin:0}
+.btn{font:inherit;font-size:clamp(22px,6vw,30px);font-weight:bold;border:0;border-radius:28px;padding:18px 36px;background:var(--accent);color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.2);min-width:240px}
+.btn.sub{background:var(--card);color:var(--fg)}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+#stage{position:relative;width:200px;height:260px;margin-top:10px}
+.egg{position:absolute;inset:0;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,var(--egg1),var(--egg2));box-shadow:inset -10px -14px 24px rgba(0,0,0,.12),0 12px 18px rgba(0,0,0,.18)}
+.egg i{position:absolute;border-radius:50%;background:var(--spot);opacity:.85}
+.egg svg{position:absolute;inset:0;width:100%;height:100%}
+.egg path{fill:none;stroke:#5a3b12;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;display:none}
+.egg path.show{display:block}
+@keyframes shake{0%,100%{transform:rotate(0)}15%{transform:rotate(-12deg) translateX(-6px)}35%{transform:rotate(12deg) translateX(6px)}55%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+.shaking{animation:shake .45s infinite}
+@keyframes pop{0%{transform:scale(.2) rotate(-20deg)}60%{transform:scale(1.35) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+.baby{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:150px;animation:pop .7s ease-out}
+#hint{font-size:clamp(26px,8vw,40px);font-weight:bold;height:50px;color:var(--accent)}
+#info{font-size:clamp(18px,5vw,24px);height:60px}
+.fx{position:fixed;font-size:34px;pointer-events:none;animation:fly 1.2s ease-out forwards}
+@keyframes fly{to{transform:translate(var(--dx),var(--dy)) rotate(360deg);opacity:0}}
+</style>
+</head>
+<body>
+<div class="screen on" id="title">
+  <div style="font-size:90px">🥚</div>
+  <h1>たまごをわろう!</h1>
+  <button class="btn" data-mode="kid">こども 🐣</button>
+  <button class="btn sub" data-mode="adult">おとな ⚡</button>
+</div>
+<div class="screen" id="play">
+  <div id="hint"></div>
+  <div id="stage"><div class="egg" id="egg"></div></div>
+  <div id="info"></div>
+</div>
+<div class="screen" id="end">
+  <div id="endText" style="font-size:clamp(24px,7vw,34px);font-weight:bold;line-height:1.5"></div>
+  <button class="btn" id="again">もういっかい</button>
+  <button class="btn sub" id="home">タイトルへ</button>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var egg=$('egg'),hint=$('hint'),info=$('info'),stage=$('stage');
+var PATHS=['M100 20 L88 45 L108 62 L92 85','M92 85 L70 98 L84 118','M108 62 L135 72 L122 94','M84 118 L104 135 L90 158','M122 94 L146 118 L128 140'];
+var BABIES=['🐣','🦖','🦕','🐥','🐲'];
+var mode,stage_n,total,state,timer,shakeAt,score,best=0,busy;
+// 卵の模様とひび割れを用意
+function buildEgg(){
+  var h='';
+  [[30,70,34],[120,40,26],[140,130,38],[40,150,30],[95,190,28]].forEach(function(s){h+='<i style="left:'+s[0]+'px;top:'+s[1]+'px;width:'+s[2]+'px;height:'+s[2]+'px"></i>'});
+  h+='<svg viewBox="0 0 200 260">';
+  PATHS.forEach(function(p){h+='<path d="'+p+'"/>'});
+  egg.innerHTML=h+'</svg>';
+}
+function show(id){['title','play','end'].forEach(function(s){$(s).classList.toggle('on',s===id)})}
+function start(m){
+  mode=m;stage_n=0;total=m==='kid'?3:5;score=0;busy=false;
+  buildEgg();stage.firstChild===egg||0;
+  egg.style.display='';var b=stage.querySelector('.baby');if(b)b.remove();
+  show('play');hint.textContent='';
+  info.textContent=m==='kid'?'ゆれたら タップ!':'ゆれたら すぐタップ!(はやいほど高得点)';
+  wait();
+}
+function wait(){
+  state='wait';egg.classList.remove('shaking');hint.textContent='';
+  clearTimeout(timer);
+  var d=mode==='kid'?1800+Math.random()*1800:1500+Math.random()*3500;
+  timer=setTimeout(shake,d);
+}
+function shake(){
+  state='shake';shakeAt=performance.now();egg.classList.add('shaking');
+  hint.textContent=mode==='kid'?'👆 タップ!':'今!';
+  timer=setTimeout(function(){ // 時間切れ
+    if(state!=='shake')return;
+    if(mode==='kid'){wait();}else{pop('見のがし 0',false);wait();}
+  },mode==='kid'?4000:1300);
+}
+function crack(){
+  stage_n++;
+  var n=mode==='kid'?Math.round(stage_n*5/total):stage_n;
+  var ps=egg.querySelectorAll('path');
+  for(var i=0;i<ps.length;i++)ps[i].classList.toggle('show',i<n);
+  vib(30);
+  if(stage_n>=total){hatch();}else{wait();}
+}
+function hatch(){
+  busy=true;state='done';clearTimeout(timer);egg.classList.remove('shaking');hint.textContent='';
+  setTimeout(function(){
+    egg.style.display='none';
+    var b=document.createElement('div');b.className='baby';
+    b.textContent=BABIES[Math.floor(Math.random()*BABIES.length)];
+    stage.appendChild(b);confetti();vib([60,40,100]);
+    hint.textContent='うまれたよ!';
+    setTimeout(finish,mode==='kid'?2200:1600);
+  },350);
+}
+function finish(){
+  if(mode==='kid'){start('kid');return;} // こどもは自動で次のたまご
+  if(score>best)best=score;
+  try{localStorage.setItem('dinoEggBest',best)}catch(e){}
+  $('endText').innerHTML='スコア <span style="font-size:1.6em;color:var(--accent)">'+score+'</span><br>ベスト '+best;
+  show('end');
+}
+function pop(t,good){
+  info.textContent=t;
+}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function confetti(){
+  var em=['🎉','✨','⭐','🎊','💛'];
+  var r=stage.getBoundingClientRect();
+  for(var i=0;i<18;i++){
+    var d=document.createElement('div');d.className='fx';
+    d.textContent=em[i%em.length];
+    d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';
+    d.style.setProperty('--dx',(Math.random()*400-200)+'px');
+    d.style.setProperty('--dy',(Math.random()*400-260)+'px');
+    document.body.appendChild(d);
+    setTimeout(function(x){x.remove()}.bind(null,d),1300);
+  }
+}
+function tap(){
+  if($('play').classList.contains('on')===false||busy)return;
+  if(state==='shake'){
+    clearTimeout(timer);
+    if(mode==='adult'){
+      var ms=Math.round(performance.now()-shakeAt);
+      var pts=Math.max(0,Math.round((1000-ms)/10));
+      score+=pts;info.textContent=ms+'ミリ秒 → +'+pts+'  (合計 '+score+')';
+    }
+    egg.classList.remove('shaking');hint.textContent='';
+    crack();
+  }else if(state==='wait'){
+    if(mode==='adult'){ // ゆれてないのにタップ → マイナス
+      score-=30;info.textContent='早すぎ! -30  (合計 '+score+')';vib(80);
+      wait();
+    }else{ // こどもは優しくプルッとするだけ
+      egg.animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:200});
+    }
+  }
+}
+document.addEventListener('pointerdown',function(e){
+  if(e.target.closest('button'))return;
+  tap();
+});
+document.querySelectorAll('[data-mode]').forEach(function(b){
+  b.addEventListener('click',function(){start(b.dataset.mode)});
+});
+$('again').addEventListener('click',function(){start('adult')});
+$('home').addEventListener('click',function(){show('title')});
+try{best=+localStorage.getItem('dinoEggBest')||0}catch(e){}
+})();
+</script>
+</body>
+</html>
